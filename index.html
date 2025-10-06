@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QvenAI - واجهة محادثة الذكاء الاصطناعي</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #000;
+  color: #E5E7EB;
+  min-height: 100vh;
+  overflow: hidden;
+}
+.grok-text-gradient {
+  background: linear-gradient(90deg, #FF8C42, #FF4C6D, #FF3D7F);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.grok-btn-gradient {
+  background-image: linear-gradient(90deg, #FF8C42, #FF4C6D, #FF3D7F);
+  transition: all 0.3s ease;
+}
+.grok-btn-gradient:hover { transform: scale(1.05); box-shadow: 0 0 15px rgba(255, 61, 127, 0.6); }
+.grok-btn-gradient:active { transform: scale(0.95); }
+#chat-container { height: calc(100vh - 6rem); overflow-y: auto; scroll-behavior: smooth; }
+#chat-container::-webkit-scrollbar { width: 8px; }
+#chat-container::-webkit-scrollbar-thumb { background-color: #374151; border-radius: 10px; }
+.user-message { background: linear-gradient(135deg, #1f1f1f, #2a2a2a); border-right: 3px solid #FF8C42; animation: fadeIn 0.5s ease; }
+.ai-message { background: linear-gradient(135deg, #0d0d0d, #1a1a1a); animation: fadeIn 0.5s ease; }
+@keyframes fadeIn { from {opacity:0; transform: translateY(10px);} to {opacity:1; transform: translateY(0);} }
+</style>
+</head>
+<body class="flex">
+
+<!-- الشريط الجانبي -->
+<div id="sidebar" class="hidden md:block w-72 bg-[#080808] border-l border-gray-900 p-4 flex-shrink-0">
+  <div class="flex items-center justify-between mb-8">
+    <h1 class="text-3xl font-extrabold grok-text-gradient">QvenAI</h1>
+    <button class="text-gray-400 hover:text-white transition">
+      <i data-lucide="square-plus" class="w-6 h-6"></i>
+    </button>
+  </div>
+  <button class="w-full text-sm text-center py-2 mb-4 rounded-xl border border-[#222222] hover:border-[#FF4C6D] transition flex items-center justify-center">
+    <i data-lucide="plus" class="w-4 h-4 ml-2"></i> <span>محادثة جديدة</span>
+  </button>
+  <div class="text-sm space-y-2 overflow-y-auto max-h-[70vh]">
+    <h2 class="text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wider">السجل</h2>
+    <div id="chat-history" class="space-y-2"></div>
+  </div>
+</div>
+
+<!-- منطقة الدردشة الرئيسية -->
+<div class="flex-grow flex flex-col h-screen">
+  <header class="md:hidden flex justify-between items-center p-4 border-b border-gray-900">
+    <h1 class="text-xl font-extrabold grok-text-gradient">QvenAI</h1>
+    <button class="text-gray-400" onclick="toggleSidebar()">
+      <i data-lucide="menu" class="w-6 h-6"></i>
+    </button>
+  </header>
+
+  <!-- نافذة عرض الرسائل -->
+  <div id="chat-container" class="flex-grow p-4 md:p-8 space-y-6">
+    <div class="ai-message p-5 rounded-2xl max-w-3xl ml-auto mr-auto shadow-2xl">
+      <div class="flex items-center mb-3">
+        <span class="grok-text-gradient text-lg font-bold">QvenAI</span>
+      </div>
+      <p class="text-lg leading-relaxed">
+        مرحباً! أنا QvenAI، نموذج لغوي كبير. النظام جاري التحضير، الرجاء الانتظار...
+      </p>
+    </div>
+  </div>
+
+  <!-- شريط الإدخال -->
+  <div class="p-4 md:p-6 flex-shrink-0 bg-[#000000] border-t border-gray-900">
+    <div class="relative max-w-4xl mx-auto">
+      <input id="user-input" type="text" placeholder="النظام جاري التحضير..." disabled
+        class="w-full py-4 pr-16 pl-4 rounded-3xl bg-[#111111] text-white placeholder-gray-500 border border-[#222222] focus:border-gray-500 focus:outline-none transition duration-300 shadow-xl" 
+        onkeydown="if(event.key==='Enter') sendMessage()">
+      <button id="send-btn" disabled
+        class="grok-btn-gradient absolute left-3 top-1/2 transform -translate-y-1/2 p-2 rounded-full text-gray-400 shadow-lg transition duration-300 cursor-not-allowed">
+        <i data-lucide="send" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <p class="text-center text-xs text-gray-600 mt-2" id="status-text">
+      النظام يُجهز الموديل، الرجاء الانتظار...
+    </p>
+  </div>
+</div>
+
+<script>
+lucide.createIcons();
+
+// عناصر DOM
+const chatContainer = document.getElementById('chat-container');
+const userInput = document.getElementById('user-input');
+const sendBtn = document.getElementById('send-btn');
+const statusText = document.getElementById('status-text');
+const chatHistoryDiv = document.getElementById('chat-history');
+
+// تخزين المحادثات
+let chatHistory = JSON.parse(localStorage.getItem('chatHistory') || '[]');
+chatHistory.forEach(item => createMessageElement(item.text, item.sender));
+
+// محاكاة تجهيز الموديل (3 ثوانٍ)
+setTimeout(() => {
+  userInput.disabled = false;
+  sendBtn.disabled = false;
+  userInput.placeholder = "اكتب رسالتك هنا...";
+  sendBtn.classList.remove('cursor-not-allowed','text-gray-400');
+  sendBtn.classList.add('text-white');
+  statusText.textContent = "النظام جاهز! يمكنك الآن بدء المحادثة.";
+}, 3000);
+
+// إنشاء فقاعات الرسائل
+function createMessageElement(text, sender) {
+  const isUser = sender === 'user';
+  const wrapper = document.createElement('div');
+  wrapper.className = `flex ${isUser?'justify-end':'justify-start'} w-full`;
+  const messageDiv = document.createElement('div');
+  messageDiv.className = `p-4 rounded-2xl max-w-3xl shadow-xl transition-all duration-500 ${isUser?'user-message text-right':'ai-message text-left'}`;
+  const header = document.createElement('div');
+  header.className = `font-bold mb-1 ${isUser?'text-white':'grok-text-gradient text-lg'}`;
+  header.textContent = isUser ? 'أنت' : 'QvenAI';
+  const textNode = document.createElement('p');
+  textNode.className = 'text-base leading-relaxed whitespace-pre-wrap';
+  textNode.textContent = text;
+  messageDiv.appendChild(header);
+  messageDiv.appendChild(textNode);
+  wrapper.appendChild(messageDiv);
+  chatContainer.appendChild(wrapper);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+
+  // حفظ في LocalStorage
+  chatHistory.push({text, sender});
+  localStorage.setItem('chatHistory', JSON.stringify(chatHistory));
+
+  // سجل الشريط الجانبي
+  if(isUser){
+    const historyItem = document.createElement('div');
+    historyItem.className = 'p-2 rounded-xl text-gray-400 hover:bg-[#151515] cursor-pointer truncate';
+    historyItem.textContent = text;
+    historyItem.onclick = ()=>sendMessage(historyItem.textContent);
+    chatHistoryDiv.appendChild(historyItem);
+  }
+}
+
+// إرسال رسالة
+function sendMessage(prefillText=null) {
+  const text = prefillText || userInput.value.trim();
+  if(text==='') return;
+  createMessageElement(text,'user');
+  userInput.value='';
+  setTimeout(()=>{
+    const aiResponseText = generateMockResponse(text);
+    createMessageElement(aiResponseText,'ai');
+  },800);
+}
+
+// إرسال رسالة سريعة
+function sendQuick(text){ sendMessage(text); }
+
+// ردود وهمية
+function generateMockResponse(input){
+  if(input.includes('برمجية')||input.includes('كود')){
+    return "بالتأكيد! سأقوم بإنشاء واجهة برمجية قوية وفعالة لك باستخدام أحدث التقنيات.";
+  } else if(input.includes('أخبار')){
+    return "أحدث الأخبار تشير إلى تقدم كبير في نماذج الذكاء الاصطناعي متعددة الوسائط.";
+  } else {
+    return "هذا سؤال رائع! هل يمكنك تحديد طلبك أكثر لأقدم إجابة دقيقة؟";
+  }
+}
+
+// إظهار الشريط الجانبي للجوال
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  sidebar.classList.toggle('hidden');
+}
+</script>
+</body>
+</html>
